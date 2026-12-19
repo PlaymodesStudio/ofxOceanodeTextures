@@ -151,7 +151,7 @@ public:
 		int numActive = 0;
 		int activeIndex = 0;
 		for(int i = 0; i < opacities.size(); i++){
-			if(opacities[i] != 0){
+			if(opacities[i] > 0){
 				numActive++;
 				activeIndex = i;
 			}
@@ -162,7 +162,7 @@ public:
 			int i = numTextures-1;
 			ofTexture* bottom = nullptr;
 			bottom = textures[numTextures-1];
-			while(bottom == nullptr || !bottom->isAllocated() || opacities[i] == 0){
+			while(bottom == nullptr || !bottom->isAllocated() || opacities[i] <= 0){
 				i--;
 				if(i < 0){
 					bottom = nullptr;
@@ -202,12 +202,12 @@ public:
 				for(i--; i >= 0; i--){
 					ofTexture* up = nullptr;
 					up = textures[i];
-					while(up == nullptr || !up->isAllocated() || opacities[i] == 0){
+					while(up == nullptr || !up->isAllocated() || opacities[i] <= 0){
 						i--;
 						if(i < 0) break;
 						up = textures[i];
 					}
-					if(i >= 0 && up != nullptr && up->isAllocated() && opacities[i] != 0){
+					if(i >= 0 && up != nullptr && up->isAllocated() && opacities[i] > 0){
 						pingPongFbo[!pingPongIndex].begin();
 						ofClear(0, 0, 0, 0);
 						
