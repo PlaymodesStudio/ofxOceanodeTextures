@@ -10,6 +10,7 @@
 
 #include "ofxOceanodeNodeModel.h"
 #include "ofxOceanodeShared.h"
+#include "shaderPassQuad.h"
 
 #define STRINGIFY(A) #A
 
@@ -105,7 +106,7 @@ public:
                 shader.setUniform4f("color" + ofToString(i+1), colors[i].get());
                 shader.setUniform1f("pos" + ofToString(i+1), positions[i].get());
             }
-            ofDrawRectangle(0, 0, fbo.getWidth(), fbo.getHeight());
+            shaderQuad.draw(fbo.getWidth(), fbo.getHeight());
             ofPopStyle();
             fbo.end();
             shader.end();
@@ -142,6 +143,7 @@ private:
     vector<ofParameter<ofFloatColor>> colors;
     vector<ofParameter<float>> positions;
     
+    ShaderPassQuad shaderQuad;
     ofFbo fbo;
     
     ofEventListener listener;

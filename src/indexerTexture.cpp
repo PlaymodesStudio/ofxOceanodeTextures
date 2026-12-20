@@ -473,7 +473,7 @@ ofTexture* indexerTexture::computeBank(){
     shader.setUniform2i("size", width, height);
     shader.setUniform1f("time", ofGetElapsedTimef());
     oceanodeGlDiagnostics::Scope::checkpoint("Indexer: set size/time uniforms");
-    ofDrawRectangle(0, 0, width, height);
+    shaderQuad.draw(width, height);
     oceanodeGlDiagnostics::Scope::checkpoint("Indexer: draw rectangle");
     shader.end();
     oceanodeGlDiagnostics::Scope::checkpoint("Indexer: end shader");
@@ -986,7 +986,7 @@ ofTexture* indexerTexture2::computeBank(){
     shader.setUniform2i("resolution", radiusResolution, angleResolution);
     shader.setUniform2f("center", xCenter, yCenter);
     shader.setUniform1f("time", ofGetElapsedTimef());
-    ofDrawRectangle(0, 0, width, height);
+    shaderQuad.draw(width, height);
     shader.end();
     fbo.end();
     ofPopStyle();

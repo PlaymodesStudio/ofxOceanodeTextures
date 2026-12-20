@@ -10,6 +10,7 @@
 #define oscillatorTexture_h
 
 #include "ofxOceanodeNodeModel.h"
+#include "shaderPassQuad.h"
 
 class oscillatorTexture : public ofxOceanodeNodeModel{
 public:
@@ -100,6 +101,7 @@ private:
     map<string, int> oscillatorShaderParameterNameTBOSizeMap;
     
     ofShader shaderOscillator;
+    ShaderPassQuad shaderQuad;
     ofFbo   fbo;
     ofFbo   fboBuffer;
     ofFbo   blackIndexs;

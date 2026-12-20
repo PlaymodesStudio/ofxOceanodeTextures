@@ -505,7 +505,7 @@ ofTexture* oscillatorTexture::computeBank(float phasor){
         shaderOscillator.setUniformTexture("indexs", blackIndexs.getTexture(), 0);
     }
     shaderOscillator.setUniformTexture("parameters", oscillatorShaderTexture, 1);
-    ofDrawRectangle(0, 0, width, height);
+    shaderQuad.draw(width, height);
     shaderOscillator.end();
     fboBuffer.end();
     

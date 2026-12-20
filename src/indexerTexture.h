@@ -9,6 +9,7 @@
 #define indexerTexture_h
 
 #include "ofxOceanodeNodeModel.h"
+#include "shaderPassQuad.h"
 
 class indexerTexture : public ofxOceanodeNodeModel{
 public:
@@ -88,6 +89,7 @@ private:
     map<string, int> shaderParameterNameTBOSizeMap;
     
     ofShader shader;
+    ShaderPassQuad shaderQuad;
     ofFbo   fbo;
     ofFbo   fboBuffer;
     
@@ -203,6 +205,7 @@ private:
     map<string, int> shaderParameterNameTBOSizeMap;
     
     ofShader shader;
+    ShaderPassQuad shaderQuad;
     ofFbo   fbo;
     ofFbo   fboBuffer;
     

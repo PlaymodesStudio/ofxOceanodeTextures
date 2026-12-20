@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <regex>
 #include "effectShaderSource.h"
+#include "shaderPassQuad.h"
 
 class simpleEffect : public ofxOceanodeNodeModel {
 public:
@@ -184,7 +185,7 @@ public:
         bindStandardUniforms(outputWidth, outputHeight);
         bindEffectUniforms();
 
-        ofDrawRectangle(0, 0, renderTarget->getWidth(), renderTarget->getHeight());
+        shaderQuad.draw(renderTarget->getWidth(), renderTarget->getHeight());
 
         ofPopStyle();
         shader.end();
@@ -702,6 +703,7 @@ void main(){ out_color = texelFetch(tSource, ivec2(gl_FragCoord.xy), 0); }
     ofParameter<bool> shaderValid;
     ofParameter<std::string> shaderStatus;
 
+    ShaderPassQuad shaderQuad;
     ofFbo fbo;
     ofFbo history[2];
     ofFbo outputHistory[2];
