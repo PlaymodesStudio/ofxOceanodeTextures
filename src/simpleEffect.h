@@ -243,14 +243,23 @@ protected:
         outputHistoryValid = false;
     }
 
+    // Recursive output never settles at 8 bits: a small value scaled by a
+    // persistence below one rounds back to itself, leaving a faint ghost that
+    // never decays. Keep the feedback loop in half float when the app is 8-bit.
+    static int outputHistoryInternalFormat(){
+        const int format = ofxOceanodeShared::getColorTextureInternalFormat();
+        return format == GL_RGBA8 ? GL_RGBA16F : format;
+    }
+
     bool prepareOutputHistory(int width, int height){
+        const int format = outputHistoryInternalFormat();
         if(!outputHistory[0].isAllocated() || !outputHistory[1].isAllocated() ||
-           outputHistory[0].getWidth() != width || outputHistory[0].getHeight() != height || outputHistory[0].getTexture().getTextureData().glInternalFormat != ofxOceanodeShared::getColorTextureInternalFormat()){
+           outputHistory[0].getWidth() != width || outputHistory[0].getHeight() != height || outputHistory[0].getTexture().getTextureData().glInternalFormat != format){
             clearOutputHistory();
             ofFbo::Settings settings;
             settings.width = width;
             settings.height = height;
-            settings.internalformat = ofxOceanodeShared::getColorTextureInternalFormat();
+            settings.internalformat = format;
             settings.textureTarget = GL_TEXTURE_2D;
             settings.minFilter = GL_NEAREST;
             settings.maxFilter = GL_NEAREST;
