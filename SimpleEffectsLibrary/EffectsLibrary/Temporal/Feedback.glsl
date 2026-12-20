@@ -1,8 +1,10 @@
-//Persistence:0:0:1, InputGain:1:0:2, Zoom:1:0.5:2, Rotation:0:-15:15, AncRotX:0.5:0:1, AncRotY:0.5:0:1, OffsetX:0:-0.25:0.25, OffsetY:0:-0.25:0.25, BlendMode:0:0:2, BorderMode:0:0:1, InvertHistory:0:0:1
+//Persistence:0:0:1, InputGain:1:0:2, Zoom:1:0.5:2, AncZoomX:0.5:0:1, AncZoomY:0.5:0:1, Rotation:0:-15:15, AncRotX:0.5:0:1, AncRotY:0.5:0:1, OffsetX:0:-0.25:0.25, OffsetY:0:-0.25:0.25, BlendMode:0:0:2, BorderMode:0:0:1, InvertHistory:0:0:1
 // @description Recursive image feedback with fading, aspect-correct zoom, rotation, translation, and optional inversion of the previous output. Defaults pass the source through unchanged. History is automatic; connect only a source image. Feedback advances once per render, so speed and decay depend on rendering cadence.
 // @param Persistence: Fraction of the previous output retained per render. Zero removes trails; one disables their decay.
 // @param InputGain: Brightness of fresh input RGB. Zero stops injecting colour while existing feedback continues; source alpha is preserved.
-// @param Zoom: Scale of the previous output per render, around the image centre. Above one expands trails; below one contracts them.
+// @param Zoom: Scale of the previous output per render, around the AncZoomX/AncZoomY anchor. Above one expands trails; below one contracts them.
+// @param AncZoomX: Horizontal position of the zoom anchor, normalized 0..1 across the image width. 0.5 is the centre.
+// @param AncZoomY: Vertical position of the zoom anchor, normalized 0..1 across the image height, in texture coordinates. 0.5 is the centre.
 // @param Rotation: Rotation of the previous output in degrees per render, around the AncRotX/AncRotY anchor, in texture coordinates. Display flips can reverse its apparent direction.
 // @param AncRotX: Horizontal position of the rotation anchor, normalized 0..1 across the image width. 0.5 is the centre.
 // @param AncRotY: Vertical position of the rotation anchor, normalized 0..1 across the image height, in texture coordinates. 0.5 is the centre.
@@ -22,6 +24,8 @@ uniform vec2 uResolution;
 uniform float Persistence; uniform sampler2D PersistenceTex; uniform int PersistenceTexConnected;
 uniform float InputGain; uniform sampler2D InputGainTex; uniform int InputGainTexConnected;
 uniform float Zoom; uniform sampler2D ZoomTex; uniform int ZoomTexConnected;
+uniform float AncZoomX; uniform sampler2D AncZoomXTex; uniform int AncZoomXTexConnected;
+uniform float AncZoomY; uniform sampler2D AncZoomYTex; uniform int AncZoomYTexConnected;
 uniform float Rotation; uniform sampler2D RotationTex; uniform int RotationTexConnected;
 uniform float AncRotX; uniform sampler2D AncRotXTex; uniform int AncRotXTexConnected;
 uniform float AncRotY; uniform sampler2D AncRotYTex; uniform int AncRotYTexConnected;
@@ -81,16 +85,18 @@ void main()
                        seRange(OffsetYTex, OffsetYTexConnected, OffsetY, -0.25, 0.25, uv));
     vec2 anchor = vec2(seUnit(AncRotXTex, AncRotXTexConnected, AncRotX, uv),
                        seUnit(AncRotYTex, AncRotYTexConnected, AncRotY, uv));
+    vec2 zoomAnchor = vec2(seUnit(AncZoomXTex, AncZoomXTexConnected, AncZoomX, uv),
+                           seUnit(AncZoomYTex, AncZoomYTexConnected, AncZoomY, uv));
 
     // Transform in pixel space so a non-square camera image rotates without stretching.
-    // Forward order applied to the history: zoom around the centre, rotate around
-    // the anchor, then translate. Here we invert it to find where to sample.
+    // Forward order applied to the history: zoom around the zoom anchor, rotate
+    // around the rotation anchor, then translate. Here we invert it to find where to sample.
     vec2 anchorPx = anchor * uResolution;
-    vec2 centrePx = 0.5 * uResolution;
+    vec2 zoomAnchorPx = zoomAnchor * uResolution;
     vec2 point = (uv - offset) * uResolution - anchorPx;
     mat2 inverseRotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
     vec2 scaledPx = anchorPx + inverseRotation * point;
-    vec2 historyUv = (centrePx + (scaledPx - centrePx) / zoom) / uResolution;
+    vec2 historyUv = (zoomAnchorPx + (scaledPx - zoomAnchorPx) / zoom) / uResolution;
     vec4 previous = sampleHistory(historyUv);
     float inversion = seUnit(InvertHistoryTex, InvertHistoryTexConnected, InvertHistory, uv);
     // Scale inverted RGB by coverage so transparent transformed borders stay black.
