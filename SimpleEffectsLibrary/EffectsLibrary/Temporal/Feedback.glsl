@@ -1,15 +1,15 @@
-//Persistence:0:0:1, InputGain:1:0:2, Zoom:1:0.5:2, AncZoomX:0.5:0:1, AncZoomY:0.5:0:1, Rotation:0:-15:15, AncRotX:0.5:0:1, AncRotY:0.5:0:1, OffsetX:0:-0.25:0.25, OffsetY:0:-0.25:0.25, BlendMode:0:0:2, BorderMode:0:0:1, InvertHistory:0:0:1
+//Persistence:0:0:1, InputGain:1:0:2, Zoom:1:0.5:2, AncZoomX:0.5:-4:4, AncZoomY:0.5:-4:4, Rotation:0:-32:32, AncRotX:0.5:-4:4, AncRotY:0.5:-4:4, OffsetX:0:-4:4, OffsetY:0:-4:4, BlendMode:0:0:2, BorderMode:0:0:1, InvertHistory:0:0:1
 // @description Recursive image feedback with fading, aspect-correct zoom, rotation, translation, and optional inversion of the previous output. Defaults pass the source through unchanged. History is automatic; connect only a source image. Feedback advances once per render, so speed and decay depend on rendering cadence.
 // @param Persistence: Fraction of the previous output retained per render. Zero removes trails; one disables their decay.
 // @param InputGain: Brightness of fresh input RGB. Zero stops injecting colour while existing feedback continues; source alpha is preserved.
 // @param Zoom: Scale of the previous output per render, around the AncZoomX/AncZoomY anchor. Above one expands trails; below one contracts them.
-// @param AncZoomX: Horizontal position of the zoom anchor, normalized 0..1 across the image width. 0.5 is the centre.
-// @param AncZoomY: Vertical position of the zoom anchor, normalized 0..1 across the image height, in texture coordinates. 0.5 is the centre.
+// @param AncZoomX: Horizontal position of the zoom anchor, in image widths: 0 and 1 are the image edges, 0.5 is the centre, and values beyond them place the anchor outside the image.
+// @param AncZoomY: Vertical position of the zoom anchor, in image heights, in texture coordinates: 0 and 1 are the image edges, 0.5 is the centre, and values beyond them place the anchor outside the image.
 // @param Rotation: Rotation of the previous output in degrees per render, around the AncRotX/AncRotY anchor, in texture coordinates. Display flips can reverse its apparent direction.
-// @param AncRotX: Horizontal position of the rotation anchor, normalized 0..1 across the image width. 0.5 is the centre.
-// @param AncRotY: Vertical position of the rotation anchor, normalized 0..1 across the image height, in texture coordinates. 0.5 is the centre.
-// @param OffsetX: Horizontal shift of the previous output per render, as a fraction of image width.
-// @param OffsetY: Vertical shift of the previous output per render, as a fraction of image height, in texture coordinates.
+// @param AncRotX: Horizontal position of the rotation anchor, in image widths: 0 and 1 are the image edges, 0.5 is the centre, and values beyond them place the anchor outside the image.
+// @param AncRotY: Vertical position of the rotation anchor, in image heights, in texture coordinates: 0 and 1 are the image edges, 0.5 is the centre, and values beyond them place the anchor outside the image.
+// @param OffsetX: Horizontal shift of the previous output per render, in image widths: 1 shifts by one full width.
+// @param OffsetY: Vertical shift of the previous output per render, in image heights, in texture coordinates: 1 shifts by one full height.
 // @param BlendMode: Zero Mix for soft ghosts, one Lighten for bright trails on dark backgrounds, two Add for luminous accumulation that can saturate. Rounded to an integer.
 // @param BorderMode: Zero Transparent Black outside the transformed history; one Wrap for repeating edges. Rounded to an integer.
 // @param InvertHistory: Inverts the previous output's RGB before blending and storing the next result. Zero is off, one is full inversion; alpha is preserved.
@@ -80,13 +80,13 @@ void main()
     }
 
     float zoom = clamp(seRange(ZoomTex, ZoomTexConnected, Zoom, 0.5, 2.0, uv), 0.5, 2.0);
-    float angle = radians(seRange(RotationTex, RotationTexConnected, Rotation, -15.0, 15.0, uv));
-    vec2 offset = vec2(seRange(OffsetXTex, OffsetXTexConnected, OffsetX, -0.25, 0.25, uv),
-                       seRange(OffsetYTex, OffsetYTexConnected, OffsetY, -0.25, 0.25, uv));
-    vec2 anchor = vec2(seUnit(AncRotXTex, AncRotXTexConnected, AncRotX, uv),
-                       seUnit(AncRotYTex, AncRotYTexConnected, AncRotY, uv));
-    vec2 zoomAnchor = vec2(seUnit(AncZoomXTex, AncZoomXTexConnected, AncZoomX, uv),
-                           seUnit(AncZoomYTex, AncZoomYTexConnected, AncZoomY, uv));
+    float angle = radians(seRange(RotationTex, RotationTexConnected, Rotation, -32.0, 32.0, uv));
+    vec2 offset = vec2(seRange(OffsetXTex, OffsetXTexConnected, OffsetX, -4.0, 4.0, uv),
+                       seRange(OffsetYTex, OffsetYTexConnected, OffsetY, -4.0, 4.0, uv));
+    vec2 anchor = vec2(seRange(AncRotXTex, AncRotXTexConnected, AncRotX, -4.0, 4.0, uv),
+                       seRange(AncRotYTex, AncRotYTexConnected, AncRotY, -4.0, 4.0, uv));
+    vec2 zoomAnchor = vec2(seRange(AncZoomXTex, AncZoomXTexConnected, AncZoomX, -4.0, 4.0, uv),
+                           seRange(AncZoomYTex, AncZoomYTexConnected, AncZoomY, -4.0, 4.0, uv));
 
     // Transform in pixel space so a non-square camera image rotates without stretching.
     // Forward order applied to the history: zoom around the zoom anchor, rotate
