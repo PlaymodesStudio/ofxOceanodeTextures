@@ -8,7 +8,6 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <set>
-#include <map>
 
 class textureDisplay : public ofxOceanodeNodeModel {
 public:
@@ -45,17 +44,16 @@ public:
                         [this]() { drawDisplay(); });
 
         // ---- Direct texture input (connection pin only, no widget) ----
-        // Registered AFTER the display region. Its pin Y is captured from the
-        // ImGui cursor at the moment the NoGuiWidget Dummy(0,0) runs — and
-        // drawDisplay() leaves the cursor at the vertical center of the
-        // texture, so the canvas-drawn connection bullet lands centered on
-        // the middle of the texture's left edge.
-        // It is input-only (DisableOutConnection) and has no on-node widget
-        // (NoGuiWidget).
+        // Registered AFTER the display region. drawNodeParameter() draws its
+        // row as an empty Dummy(0,0) at the cursor drawDisplay() leaves at the
+        // vertical center of the texture, so the canvas-drawn connection
+        // bullet lands on the middle of the texture's left edge.
+        // It is input-only (DisableOutConnection). It must NOT use
+        // NoGuiWidget: the canvas draws no pin for widgetless parameters
+        // unless they are already connected, so the cable could never be made.
         inputTextureParam = addParameter(inputTexture.set("Texture In", nullptr));
         if (inputTextureParam) {
             inputTextureParam->setFlags(inputTextureParam->getFlags()
-                                        | ofxOceanodeParameterFlags_NoGuiWidget
                                         | ofxOceanodeParameterFlags_DisableOutConnection);
         }
 
@@ -142,8 +140,12 @@ public:
 
     void update(ofEventArgs &) override {
         if (isRestoringPreset()) return;
-        static int counter = 0;
-        if (++counter % 60 == 0) updatePortalList();
+        // Per instance: a shared static counter would make each extra
+        // Texture Display refresh the list more often and irregularly.
+        if (++portalRefreshCounter >= 60) {
+            portalRefreshCounter = 0;
+            updatePortalList();
+        }
 
         if (needsDelayedRestore) {
             updatePortalListOnly();
@@ -187,6 +189,15 @@ public:
             lastObservedTextureHeight = texHeight;
             hasObservedTextureDimensions = true;
         }
+    }
+
+    // The "Texture In" row has no widget and no label: only its pin. The
+    // empty Dummy sits where drawDisplay() left the cursor (the texture's
+    // vertical center), and the node GUI takes the pin Y from it.
+    bool drawNodeParameter(ofxOceanodeAbstractParameter &param, float, float) override {
+        if (!inputTextureParam || &param != inputTextureParam.get()) return false;
+        ImGui::Dummy(ImVec2(0, 0));
+        return true;
     }
 
     void presetRecallBeforeSettingParameters(ofJson &) override {
@@ -246,8 +257,15 @@ private:
     // and thus avoid triggering an unwanted auto-fit / resize.
     bool                     suppressDropdownAutoFit = false;
 
+    // Frames since the last periodic portal list refresh (see update()).
+    int                      portalRefreshCounter = 0;
+
     // Resize-handle state
     bool                     isResizing = false;
+    // Mouse position and display size when the current resize drag started.
+    ImVec2                   resizeStartMouse = ImVec2(0, 0);
+    float                    resizeStartWidth = 0.f;
+    float                    resizeStartHeight = 0.f;
 
     // Used while Shift-dragging: the Inspector control should reflect that
     // aspect locking was disabled, without resetting the in-progress drag to
@@ -542,16 +560,17 @@ private:
         ImVec2 cursor   = ImGui::GetCursorScreenPos();
         ImDrawList *dl  = ImGui::GetWindowDrawList();
 
-        // ── Visual shift: align the visible texture's top-left with the
+        // ── Visual shift: align the visible texture's left edge with the
         // canvas-drawn connection bullet for the input pin.
         //
         // The canvas draws the input bullet at
-        //     bulletPos = group.MinX - NODE_WINDOW_PADDING.x * zoom
+        //     bulletPos.x = group.MinX - NODE_WINDOW_PADDING.x * zoom
         // (= cursor.x - 8*zoom in our case, since the layout reservation
         //  below starts at cursor.x). By shifting only the visible draws
         //  (image, placeholder, grip, hit-test) LEFT by 8*zoom, the bullet
-        //  ends up centered exactly on the texture's top-left pixel, while
-        //  the node's body footprint stays the same.
+        //  ends up centered on the texture's left edge, while the node's
+        //  body footprint stays the same. Its Y is the texture's vertical
+        //  center (see the cursor placement at the end of this function).
         // NODE_WINDOW_PADDING.x in ofxOceanode is 8.0f.
         const float kBulletOffsetX = 8.f * zoom;
 
@@ -583,13 +602,9 @@ private:
 
         // ── Resize drag logic (must run BEFORE Dummy/InvisibleButton) ─────
         {
-            static std::map<void*, ImVec2> rdMouseMap;
-            static std::map<void*, float>  rdWMap;
-            static std::map<void*, float>  rdHMap;
-
-            ImVec2& rdMp = rdMouseMap[this];
-            float&  rdW  = rdWMap[this];
-            float&  rdH  = rdHMap[this];
+            ImVec2& rdMp = resizeStartMouse;
+            float&  rdW  = resizeStartWidth;
+            float&  rdH  = resizeStartHeight;
 
             bool mouseDown  = ImGui::IsMouseDown(ImGuiMouseButton_Left);
             bool mouseClick = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -671,7 +686,8 @@ private:
         if (tex && tex->isAllocated()) {
             ImTextureID tid = (ImTextureID)(uintptr_t)tex->getTextureData().textureID;
 
-            // Flip UV vertically: oF textures are stored bottom-up
+            // Default UVs, no flip: same convention as the other texture
+            // previews in this addon (colorTracker, zdepthConverter...).
             dl->AddImage(tid,
                          ImVec2(pos.x, pos.y),
                          ImVec2(pos.x + screenW, pos.y + screenH),
@@ -718,8 +734,8 @@ private:
                 : "Drag to resize freely. Turn on Keep Aspect Ratio in the Inspector to lock it.");
         }
 
-        // ── Position the cursor for the NEXT parameter (the NoGuiWidget
-        // input pin Dummy) so that the canvas-drawn connection bullet ends
+        // ── Position the cursor for the NEXT parameter (the "Texture In"
+        // pin Dummy drawn by drawNodeParameter()) so that the canvas-drawn connection bullet ends
         // up vertically centered on the texture. The next Dummy(0,0) runs
         // at whatever cursor we leave here; its GetItemRectMin().y becomes
         // pin.y, and the bullet draws at (group.MinX - 8*zoom, pin.y).
