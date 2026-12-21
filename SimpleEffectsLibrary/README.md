@@ -1,6 +1,6 @@
 # Simple Effects shader library
 
-This folder contains the complete 102-effect collection, organized in the same
+This folder contains the complete 104-effect collection, organized in the same
 categories shown by Oceanode's New Node menu.
 
 Copy the category folders and `SimpleEffectCommon.inc` into the application's
@@ -155,6 +155,38 @@ feedback uses the separate previous-output support described below.
 - `HistoryScan`: slit-scan history that moves the previous output and inserts a
   selected row or column from the current source at the entering edge. Its
   normalized `Speed` advances once per render, and `Clear` resets its history.
+- [Morphogen](EffectsLibrary/Temporal/Morphogen.glsl) combines two views of the previous
+  output with independent filters, zoom and rotation. It takes inspiration from
+  [MorphogenCV](https://github.com/jmcastelo/MorphogenCV).
+
+### Growing patterns with Morphogen
+
+Copy just `Morphogen.glsl` into `bin/data/Effects/Temporal/` and restart the
+app, or use **Load Shader** in the Shader node. Connect any 512 × 512
+`GL_TEXTURE_2D` image to Input and send Output to Texture Display. Leave
+**Draw On Event** off. The default grey noise evolves into an eightfold
+pattern. **Pause** holds the image and **Clear** repeats the seed.
+
+- For colour, set `SeedMode = 1` and press **Clear**. Try `Hue = 0.5`.
+- For camera feedback, use `SeedMode = 0`, press **Clear** and start with
+  `Inject = 0.03`. A stationary source works too. Use **Paint** to add a
+  circle, then turn it off to let the mark evolve.
+- To isolate A or B, set `Blend` to 0 or 1. Start a new filter with radius
+  and amount both at 1. The node description lists modes 0–21.
+- For a custom kernel or RGB mix, connect a 3 × 3 **Vector to Texture** to
+  `Kernel` (mode 17) or `Channels`. The shader reads nine red values in row
+  order. The centre tap alone is the identity kernel. For an identity colour
+  matrix set the three diagonal entries to 1 and the rest to 0.
+- To chain operations in a [patchable loop](#patchable-feedback-loop),
+  set `ProcessInput = true` and **Draw On Event** on for each stage. Use
+  **Texture Feedback Delay** for the seed, pause, step and reset controls.
+
+The shader processes RGB in the 0–1 range. Alpha stays at the original pixel
+unless injection or painting changes it. Modes 19–21 use a local 3 × 3 Wiener
+filter, 5 × 5 histogram equalization and thin edges with one-step linking.
+These differ from full-image deconvolution, global equalization and Canny.
+Open, close and both hats can cost up to 625 samples per branch before
+bilinear interpolation. Start at radius 1 or enable **Nearest**.
 
 ### Install and connect a camera
 
@@ -189,7 +221,8 @@ Camera texture -> Texture Resizer -> Feedback.Input
 ### Example: expanding, rotating light trails
 
 The shader's defaults leave the input unchanged: `Persistence = 0`,
-`InputGain = 1`, `Zoom = 1`, `Rotation = 0`, zero offsets, `BlendMode = 0`,
+`InputGain = 1`, `Zoom = 1`, `AncZoomX = AncZoomY = 0.5`, `Rotation = 0`,
+`AncRotX = AncRotY = 0.5`, zero offsets, `BlendMode = 0`,
 and `InvertHistory = 0`. Feedback renders into its own texture, but the output
 pixels retain the source RGBA values, including HDR or signed channels.
 
@@ -201,7 +234,9 @@ hand, object, or small light in front of the camera. Set:
 | Persistence | 0.96 | Retains 96% of the previous result each render |
 | InputGain | 1 | Fresh camera image at normal brightness |
 | Zoom | 1.01 | Previous image expands by 1% per render |
+| AncZoomX / AncZoomY | 0.5 / 0.5 | Zoom around the image centre |
 | Rotation | 0.3 | Previous image rotates by 0.3 degrees per render |
+| AncRotX / AncRotY | 0.5 / 0.5 | Rotate around the image centre |
 | OffsetX / OffsetY | 0 / 0 | No translation |
 | BlendMode | 1 | Lighten: retains the brighter of input and fading history |
 | BorderMode | 0 | Transparent black outside the transformed history |
@@ -225,9 +260,12 @@ the input's full RGBA range.
 Lighten computes a per-channel maximum, so bright stationary backgrounds can
 hide trails. Add sums RGB and takes the maximum of current and decayed history
 alpha; Mix and Lighten apply their respective operation to RGBA. InputGain
-affects only fresh RGB. All transforms affect history only, around the centre
-in pixel space; Zoom preserves aspect ratio. Offset values are fractions of
-canvas width/height. Vertical and rotation directions follow texture coordinates
+affects only fresh RGB. All transforms affect history only, in pixel space.
+Zoom acts around the anchor set by `AncZoomX`/`AncZoomY` and preserves aspect
+ratio; Rotation acts around the anchor set by `AncRotX`/`AncRotY`. Anchors are
+in image widths/heights (0 and 1 = edges, 0.5 = centre) and range from -4 to 4,
+so they can sit outside the image. Rotation ranges from -32 to 32 degrees. Order per render: zoom, rotate, offset. Zoom ranges from 0.01 to 4. Offset values are in
+canvas widths/heights and range from -4 to 4. Vertical and rotation directions follow texture coordinates
 and can appear reversed by display flips. `BorderMode = 1` wraps the history.
 
 ### Example: invert inside the loop
@@ -334,6 +372,34 @@ published. The Seed is used again only after Reset or node deactivation.
 
 The original `Feedback.glsl` remains useful for a compact all-in-one effect.
 Use `Texture Feedback Delay` when you need to edit the loop with patch cables.
+
+### Filtering Feedback's loop with other effects
+
+`Feedback` has an optional `History` texture input. Unconnected, Feedback uses
+its built-in loop. Connected, that texture replaces the previous output, so
+other nodes can process the image between passes while Feedback keeps its own
+transform, persistence, and blend controls:
+
+```text
+Camera texture ---------------> Feedback.Input
+Camera texture ---------------> Texture Feedback Delay.Seed
+Feedback.Output -> Blur -> ... -> Texture Feedback Delay.Return
+Texture Feedback Delay.Output -> Feedback.History
+Feedback.Output --------------> Texture Display.Texture In
+```
+
+The delay node must stay in the cable: it is what prevents the patch from
+recursing within one frame. The Seed is only the first "previous frame"; use
+the source image or a black `Color Texture` of the same size. Set
+`Draw On Event = true` on Feedback and on every Simple Effect in the chain for
+immediate propagation; otherwise the loop still runs but can lag by a frame or
+more depending on draw order.
+
+While `History` is connected, Feedback's `Clear` button does not empty the loop;
+use the delay node's `Reset`. `History` must be a `GL_TEXTURE_2D` and may have a
+different resolution from the input. Effects in the chain render in the
+application's colour format: in an 8-bit application the loop passes through
+8-bit buffers, so faint trails can stop fading instead of reaching black.
 
 ## Transitions
 
@@ -499,6 +565,7 @@ Optical Flow also keeps `Regularization` scalar for a consistent solver baseline
 - [Vignette](EffectsLibrary/Stylize/Vignette.glsl) — Darkens or brightens image edges using a soft adjustable elliptical mask.
 - [Feedback](EffectsLibrary/Temporal/Feedback.glsl) — Recursive image feedback with fading, aspect-correct zoom, rotation, translation, and optional inversion of the previous output. Defaults pass the source through unchanged. History is automatic; connect only a source image. Feedback advances once per render, so speed and decay depend on rendering cadence.
 - [HistoryScan](EffectsLibrary/Temporal/HistoryScan.glsl) — Builds a slit-scan history by shifting the previous output and inserting a row or column from the current source on every render.
+- [Morphogen](EffectsLibrary/Temporal/Morphogen.glsl) — Two filtered views of the last output feed a shared colour stage. Connect any texture for size, leave Draw On Event off and press Clear to reseed. Inspired by MorphogenCV.
 - [BulgePinch](EffectsLibrary/Transform%20and%20distortion/BulgePinch.glsl) — Produces a radial bulge for positive values and pinch for negative values.
 - [ChromaticAberration](EffectsLibrary/Transform%20and%20distortion/ChromaticAberration.glsl) — Separates red and blue samples linearly or radially for lens-like color fringing.
 - [CornerPin](EffectsLibrary/Transform%20and%20distortion/CornerPin.glsl) — Bilinearly maps the output rectangle through four configurable source corners.
